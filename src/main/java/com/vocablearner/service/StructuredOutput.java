@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 final class StructuredOutput {
 
     private static final Logger log = LoggerFactory.getLogger(StructuredOutput.class);
+    private static final int MAX_ATTEMPTS = 3;
 
     private StructuredOutput() {
     }
@@ -31,41 +32,53 @@ final class StructuredOutput {
     static <T> T call(ChatClient chatClient, String system, String user, Class<T> type,
                       ChatOptions.Builder<?> options) {
         BeanOutputConverter<T> converter = new BeanOutputConverter<>(type);
+        String userWithFormat = user + "\n\n" + converter.getFormat();
 
-        ChatClient.ChatClientRequestSpec request = chatClient.prompt()
-                .system(system)
-                .user(user + "\n\n" + converter.getFormat());
-        if (options != null) {
-            request = request.options(options);
+        for (int attempt = 1; ; attempt++) {
+            ChatClient.ChatClientRequestSpec request = chatClient.prompt()
+                    .system(system)
+                    .user(userWithFormat);
+            if (options != null) {
+                request = request.options(options);
+            }
+            ChatResponse response = request.call().chatResponse();
+
+            if (response != null && response.getMetadata().getUsage() != null) {
+                Usage usage = response.getMetadata().getUsage();
+                log.info("    tokens: entrada={}, salida={}, cache leida={}, cache escrita={}",
+                        usage.getPromptTokens(), usage.getCompletionTokens(),
+                        usage.getCacheReadInputTokens(), usage.getCacheWriteInputTokens());
+            }
+
+            String text = response == null ? "" : response.getResults().stream()
+                    .map(g -> g.getOutput().getText())
+                    .filter(Objects::nonNull)
+                    .filter(t -> !t.isBlank())
+                    .collect(Collectors.joining());
+
+            String finishReason = response == null || response.getResult() == null
+                    ? null
+                    : response.getResult().getMetadata().getFinishReason();
+
+            if (finishReason != null && (finishReason.equalsIgnoreCase("max_tokens")
+                    || finishReason.equalsIgnoreCase("length"))) {
+                throw new IllegalStateException("La respuesta del modelo se corto al llegar a "
+                        + "max-tokens; reduce el tamano de la peticion: " + response.getMetadata());
+            }
+            if (text.isBlank()) {
+                throw new IllegalStateException("El modelo devolvio una respuesta vacia (finishReason="
+                        + finishReason + "): " + (response == null ? "null" : response.getMetadata()));
+            }
+
+            try {
+                return converter.convert(text);
+            } catch (RuntimeException e) {
+                if (attempt >= MAX_ATTEMPTS) {
+                    throw e;
+                }
+                log.warn("    respuesta JSON invalida (intento {}/{}), reintentando: {}",
+                        attempt, MAX_ATTEMPTS, e.getMessage());
+            }
         }
-        ChatResponse response = request.call().chatResponse();
-
-        if (response != null && response.getMetadata().getUsage() != null) {
-            Usage usage = response.getMetadata().getUsage();
-            log.info("    tokens: entrada={}, salida={}, cache leida={}, cache escrita={}",
-                    usage.getPromptTokens(), usage.getCompletionTokens(),
-                    usage.getCacheReadInputTokens(), usage.getCacheWriteInputTokens());
-        }
-
-        String text = response == null ? "" : response.getResults().stream()
-                .map(g -> g.getOutput().getText())
-                .filter(Objects::nonNull)
-                .filter(t -> !t.isBlank())
-                .collect(Collectors.joining());
-
-        String finishReason = response == null || response.getResult() == null
-                ? null
-                : response.getResult().getMetadata().getFinishReason();
-
-        if (finishReason != null && (finishReason.equalsIgnoreCase("max_tokens")
-                || finishReason.equalsIgnoreCase("length"))) {
-            throw new IllegalStateException("La respuesta del modelo se corto al llegar a "
-                    + "max-tokens; reduce el tamano de la peticion: " + response.getMetadata());
-        }
-        if (text.isBlank()) {
-            throw new IllegalStateException("El modelo devolvio una respuesta vacia (finishReason="
-                    + finishReason + "): " + (response == null ? "null" : response.getMetadata()));
-        }
-        return converter.convert(text);
     }
 }
