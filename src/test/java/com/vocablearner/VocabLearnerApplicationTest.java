@@ -34,6 +34,7 @@ class VocabLearnerApplicationTest {
     @DynamicPropertySource
     static void rootDir(DynamicPropertyRegistry registry) {
         registry.add("vocab.root-dir", () -> root.toString());
+        registry.add("spring.ai.openai.api-key", () -> "test-key");
     }
 
     // Nunca se llama a Claude en los tests: el doble devuelve un resultado fijo.

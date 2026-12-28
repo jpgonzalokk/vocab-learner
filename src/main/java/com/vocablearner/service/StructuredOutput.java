@@ -57,12 +57,13 @@ final class StructuredOutput {
                 ? null
                 : response.getResult().getMetadata().getFinishReason();
 
-        if (finishReason != null && finishReason.equalsIgnoreCase("max_tokens")) {
-            throw new IllegalStateException("La respuesta de Claude se corto al llegar a "
+        if (finishReason != null && (finishReason.equalsIgnoreCase("max_tokens")
+                || finishReason.equalsIgnoreCase("length"))) {
+            throw new IllegalStateException("La respuesta del modelo se corto al llegar a "
                     + "max-tokens; reduce el tamano de la peticion: " + response.getMetadata());
         }
         if (text.isBlank()) {
-            throw new IllegalStateException("Claude devolvio una respuesta vacia (finishReason="
+            throw new IllegalStateException("El modelo devolvio una respuesta vacia (finishReason="
                     + finishReason + "): " + (response == null ? "null" : response.getMetadata()));
         }
         return converter.convert(text);
