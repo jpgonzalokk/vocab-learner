@@ -16,7 +16,7 @@
     <artifactId>vocab-learner</artifactId>
     <version>0.1.0</version>
     <name>vocab-learner</name>
-    <description>Extrae vocabulario nuevo de subtitulos .srt usando Claude (Spring AI)</description>
+    <description>Extrae vocabulario nuevo de subtitulos .srt usando Spring AI (compatible con OpenAI)</description>
 
     <properties>
         <java.version>17</java.version>
@@ -44,7 +44,7 @@
 
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-anthropic</artifactId>
+            <artifactId>spring-ai-starter-model-openai</artifactId>
         </dependency>
 
         <dependency>

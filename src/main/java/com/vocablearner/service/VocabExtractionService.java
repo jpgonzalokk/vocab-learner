@@ -4,9 +4,6 @@ import com.vocablearner.model.NewVocabItem;
 import com.vocablearner.model.VocabExtractionResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.anthropic.AnthropicCacheOptions;
-import org.springframework.ai.anthropic.AnthropicCacheStrategy;
-import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 
@@ -26,10 +23,6 @@ public class VocabExtractionService {
     // entrada JSON por palabra nueva) supera max-tokens y llega cortada.
     private static final int MAX_CHUNK_CHARS = 12_000;
     private static final int MAX_CANDIDATES_PER_CHUNK = 120;
-
-    private static final AnthropicCacheOptions CACHE_SYSTEM = AnthropicCacheOptions.builder()
-            .strategy(AnthropicCacheStrategy.SYSTEM_ONLY)
-            .build();
 
     private static final String SYSTEM_PROMPT = """
             Eres un asistente especializado en linguistica inglesa para un \
@@ -133,8 +126,7 @@ public class VocabExtractionService {
                 """.formatted(candidatesBlock, chunk.text());
 
         return StructuredOutput.call(chatClient, system,
-                userMessage, VocabExtractionResult.class,
-                AnthropicChatOptions.builder().cacheOptions(CACHE_SYSTEM));
+                userMessage, VocabExtractionResult.class);
     }
 
     /**
