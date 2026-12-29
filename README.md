@@ -10,11 +10,42 @@ ese vocabulario a un TXT listo para importar en Anki.
 
 - Java 17+
 - Maven
-- Variable de entorno `ANTHROPIC_API_KEY` (solo para `bootstrap` y `process`;
-  `export` no llama a Claude)
+- Un proveedor compatible con la API de OpenAI (OpenAI, Google Gemini, Ollama, LiteLLM Proxy, etc.). Solo es necesario para `bootstrap` y `process`; `export` no llama al LLM.
 
-```bash
-export ANTHROPIC_API_KEY="tu-api-key"
+Variables de entorno en `application.yml`:
+
+| Variable | Descripción | Valor por defecto |
+|----------|-------------|-------------------|
+| `LLM_API_KEY` | API key del proveedor (obligatoria) | — |
+| `LLM_BASE_URL` | URL base del endpoint OpenAI-compatible (incluyendo `/v1` si aplica) | `https://api.openai.com/v1` |
+| `LLM_MODEL` | Identificador del modelo a usar | `gpt-4o-mini` |
+
+Ejemplos de configuración:
+
+```powershell
+# Google Gemini
+$env:LLM_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+$env:LLM_API_KEY  = "tu-gemini-api-key"
+$env:LLM_MODEL    = "gemini-3.5-flash-lite"
+
+# Ollama (local)
+$env:LLM_BASE_URL = "http://localhost:11434/v1"
+$env:LLM_API_KEY  = "ollama"
+$env:LLM_MODEL    = "qwen2.5:3b"
+
+# LiteLLM Proxy (Docker, pasando las API keys con -e para no guardarlas en disco)
+docker run -d `
+  --name litellm `
+  -p 4000:4000 `
+  -v ${PWD}/litellm_config.yaml:/app/config.yaml `
+  -e GEMINI_API_KEY="tu-gemini-api-key" `
+  -e ANTHROPIC_API_KEY="tu-anthropic-api-key" `
+  ghcr.io/berriai/litellm:main-latest `
+  --config /app/config.yaml --port 4000
+
+$env:LLM_BASE_URL = "http://localhost:4000/v1"
+$env:LLM_API_KEY  = "no-needed"
+$env:LLM_MODEL    = "gemini-fast"
 ```
 
 ## Compilar
@@ -128,16 +159,16 @@ src/main/java/com/vocablearner/
 ├── VocabLearnerApplication.java     # CLI: bootstrap / process / export
 ├── model/
 │   ├── NewVocabItem.java            # palabra o phrasal verb nuevo
-│   ├── VocabExtractionResult.java   # respuesta de Claude (newWords / newPhrasalVerbs)
+│   ├── VocabExtractionResult.java   # respuesta del LLM (newWords / newPhrasalVerbs)
 │   ├── VocabFile.java               # forma del *_vocab.json (sourceSrt, vocabulary)
 │   └── LexiconFile.java             # forma JSON del léxico ({"words": [...]})
 └── service/
     ├── SubtitleFileManager.java     # carpetas processed/error/output y movimiento de .srt
     ├── SrtParserService.java        # .srt -> texto plano (sin LLM)
     ├── CandidateExtractor.java      # filtro rápido de candidatas (sin LLM)
-    ├── VocabExtractionService.java  # llamada a Claude: lematiza, detecta
+    ├── VocabExtractionService.java  # llamada al LLM: lematiza, detecta
     │                                #   phrasal verbs y traduce
-    ├── StructuredOutput.java        # convierte la respuesta de Claude en records
+    ├── StructuredOutput.java        # convierte la respuesta del LLM en records (con reintentos)
     ├── LexiconService.java          # carga/guarda lexicon.json
     ├── LexiconBootstrapService.java # genera el léxico inicial de 2000 palabras
     └── AnkiExporter.java            # *_vocab.json -> TXT para Anki (sin LLM)
@@ -153,11 +184,10 @@ src/test/java/com/vocablearner/      # tests de la aplicación, el gestor de fic
 2. **Filtro rápido** (`CandidateExtractor`, sin LLM): se descartan las
    palabras que ya están literalmente en tu léxico, para no gastar tokens
    en ellas. Cada candidata se asocia a la primera línea donde aparece.
-3. **Llamadas a Claude** (`VocabExtractionService`): el texto se trocea en
-   bloques de líneas consecutivas (de unos 12.000 caracteres, con hasta 120
+3. **Llamadas al LLM** (`VocabExtractionService`): el texto se trocea en
+   bloques de líneas consecutivas (de unos 12.000 caracteres, con hasta 80
    candidatas por bloque), y cada candidata va en el bloque donde aparece su
-   primera frase. El léxico completo va en el prompt de sistema, marcado para
-   reutilizar la caché de prompts en los bloques siguientes. Claude:
+   primera frase. El léxico completo va en el prompt de sistema. El modelo:
    - Calcula el lema de cada candidata y comprueba si ya la conocías bajo
      otra forma (plural, conjugación, etc.).
    - Detecta phrasal verbs analizando el contexto real de las frases, no
@@ -166,8 +196,9 @@ src/test/java/com/vocablearner/      # tests de la aplicación, el gestor de fic
      aparece.
 
    Las respuestas se leen con `StructuredOutput`, que une todas las partes
-   de la respuesta antes de convertirla a records de Java. Los resultados se
-   deduplican por lema entre bloques.
+   de la respuesta antes de convertirla a records de Java (con hasta 3
+   reintentos si el JSON viene malformado). Los resultados se deduplican por
+   lema entre bloques.
 4. **Actualización del léxico** (`LexiconService`, sin LLM): las palabras
    nuevas se añaden a `lexicon.json`.
 5. **Gestión de ficheros** (`SubtitleFileManager`, sin LLM): valida el
@@ -180,9 +211,9 @@ src/test/java/com/vocablearner/      # tests de la aplicación, el gestor de fic
 
 - Es una app de consola pura: `spring.main.web-application-type: none` en
   `application.yml` evita que arranque un servidor web.
-- Modelo y límites de la llamada a Claude en `application.yml`
-  (`claude-haiku-5-5`, `max-tokens: 18192`).
-- `spring-ai-starter-model-anthropic` versión 2.0.0 (la BOM fija la versión
+- Modelo y límites de la llamada al LLM configurables en `application.yml`
+  (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `max-tokens: 18192`).
+- `spring-ai-starter-model-openai` versión 2.0.0 (la BOM fija la versión
   exacta de todos los módulos de Spring AI); revisa
-  [Maven Central](https://central.sonatype.com/artifact/org.springframework.ai/spring-ai-starter-model-anthropic)
+  [Maven Central](https://central.sonatype.com/artifact/org.springframework.ai/spring-ai-starter-model-openai)
   por si hay una versión más reciente cuando lo uses.
