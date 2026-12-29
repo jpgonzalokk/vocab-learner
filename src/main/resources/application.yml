@@ -4,7 +4,7 @@ spring:
     banner-mode: off
   ai:
     openai:
-      base-url: ${LLM_BASE_URL:https://api.openai.com}
+      base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
       api-key: ${LLM_API_KEY}
       chat:
         options:

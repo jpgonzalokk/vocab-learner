@@ -22,7 +22,7 @@ public class VocabExtractionService {
     // El guion se procesa por trozos: de una sola vez la respuesta (una
     // entrada JSON por palabra nueva) supera max-tokens y llega cortada.
     private static final int MAX_CHUNK_CHARS = 12_000;
-    private static final int MAX_CANDIDATES_PER_CHUNK = 120;
+    private static final int MAX_CANDIDATES_PER_CHUNK = 80;
 
     private static final String SYSTEM_PROMPT = """
             Eres un asistente especializado en linguistica inglesa para un \
