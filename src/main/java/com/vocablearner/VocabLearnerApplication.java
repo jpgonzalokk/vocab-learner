@@ -98,7 +98,7 @@ public class VocabLearnerApplication implements CommandLineRunner {
     private void runBootstrap(String[] args) throws IOException {
         Path lexiconPath = Path.of(args.length > 1 ? args[1] : "lexicon.json");
 
-        System.out.println("Generando lexico inicial de 2000 palabras con Claude...");
+        System.out.println("Generando lexico inicial de 2000 palabras con el LLM...");
         LexiconFile generated = lexiconBootstrapService.generateInitialLexicon();
 
         Set<String> words = new java.util.TreeSet<>();
@@ -155,7 +155,7 @@ public class VocabLearnerApplication implements CommandLineRunner {
             return;
         }
 
-        System.out.println("Consultando a Claude (lematizacion + phrasal verbs + traduccion)...");
+        System.out.println("Consultando al LLM (lematizacion + phrasal verbs + traduccion)...");
         VocabExtractionResult result = vocabExtractionService.extract(lexicon, candidates, text);
 
         List<NewVocabItem> allNew = new ArrayList<>();
